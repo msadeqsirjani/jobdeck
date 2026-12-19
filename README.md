@@ -1,20 +1,38 @@
+<div align="center">
+
 # jobdeck
 
-A terminal dashboard for long-running jobs: model training, parameter sweeps,
-benchmark sessions and hardware experiments.
+**A terminal dashboard for long-running jobs.**<br>
+Training runs, parameter sweeps, benchmark sessions and hardware experiments, all in one live view.
+
+[![tests](https://github.com/msadeqsirjani/jobdeck/actions/workflows/tests.yml/badge.svg)](https://github.com/msadeqsirjani/jobdeck/actions/workflows/tests.yml)
+[![python](https://img.shields.io/badge/python-3.10%2B-3776ab?logo=python&logoColor=white)](pyproject.toml)
+[![license](https://img.shields.io/badge/license-MIT-9ece6a)](LICENSE)
+[![built with Textual](https://img.shields.io/badge/built%20with-Textual-7aa2f7)](https://github.com/Textualize/textual)
+[![platform](https://img.shields.io/badge/platform-Linux%20%7C%20macOS-bb9af7)](#limits)
+
+<img src="docs/demo.gif" alt="jobdeck watching a training job, a latency sweep and a sync service" width="900">
+
+</div>
 
 Your job writes a small state file and an event log. jobdeck reads them and shows
-every job of a folder in one view, with progress, time left, metrics, charts,
-host load, logs and alerts. jobdeck only reads files. It never starts, stops or
-slows a job, and closing the dashboard leaves every job running.
+every job of a folder in one view. jobdeck only reads files: it never starts, stops
+or slows a job, and closing the dashboard leaves every job running.
 
-```
-◆ jobdeck  job monitor   ● 1 running   0 services                 Sat 19 Dec  10:42:07
-╭ Jobs ───────────────────────╮  1 Overview  2 Metrics  3 Hardware  4 History  5 Logs  6 Artifacts
-│ ● train   cpu  2/3  ━━━━ 67%│  ╭ Progress ─╮╭ Steps ──╮╭ Elapsed ──╮╭ Time left ─╮
-│ ✓ sweep        9/9  ━━━━100%│  │   67 %    ││  2 of 3 ││   4:12    ││    2:05    │
-╰─────────────────────────────╯  ╰───────────╯╰─────────╯╰───────────╯╰────────────╯
-```
+## Features
+
+- **Every job at a glance.** Progress, steps, elapsed time and a smoothed estimate
+  of the time left, for every job in a folder, shards included.
+- **Metrics without setup.** Each numeric field of an epoch, and each `name=value`
+  pair in a step result, becomes a metric with its best value, trend and chart.
+- **Host telemetry.** CPU per core, memory, disk, I/O, the job processes and NVIDIA
+  GPUs.
+- **Logs and alerts.** A searchable log with levels, and alerts for a NaN loss, a
+  failed step, a stalled job, a crashed process or a full disk.
+- **Works anywhere.** A Textual dashboard in a terminal, a compact inline view, or
+  plain text for CI. It runs over SSH and in tmux.
+- **One hook per project.** A `Profile` adds your names, units and services with no
+  change to jobdeck.
 
 ## Install
 
@@ -178,7 +196,7 @@ that ended before its run finished, no update for 15 minutes, no improvement for
 10 epochs, and low disk space. Add your own rule:
 
 ```python
-from jobdeck import diagnostics
+from jobdeck.monitor import diagnostics
 
 def too_hot(jobs, host, now):
     return [diagnostics.Finding("warning", False, None, "GPU above 85 °C")
@@ -203,6 +221,25 @@ epoch of LeNet-5 on a CPU, below 0.2% of the training time.
   same host. Watch a remote host over SSH.
 - Windows is not tested.
 - GPU telemetry covers NVIDIA GPUs only.
+
+## Package layout
+
+```
+src/jobdeck/
+├── __init__.py      Progress, TrainingEvents, Profile, ValueRule
+├── cli.py           the jobdeck command
+├── demo.py          the simulated jobs of jobdeck demo
+├── profile.py       the project hook
+├── report/          imported by your job: events, progress, training
+├── monitor/         reads the folder: jobs, snapshot, fmt, diagnostics, logtail
+├── host/            host telemetry: collectors
+└── ui/              the views: app, panels, charts, palette, inline, modes
+```
+
+`import jobdeck` loads only the `report` part, so a training script does not load
+Rich, psutil or Textual.
+
+<p align="center"><img src="docs/dashboard.png" alt="The metrics tab of jobdeck" width="800"></p>
 
 ## Development
 
