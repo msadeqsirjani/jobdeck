@@ -8,10 +8,14 @@ from pathlib import Path
 
 import pytest
 
-from jobdeck import Profile, Progress, TrainingEvents, ValueRule, charts, cli
-from jobdeck import collectors, diagnostics, jobs, logtail, modes, profile
-from jobdeck.events import Event, EventLog, EventReader, events_path
-from jobdeck.snapshot import JobTracker, Monitor, parse_values
+from jobdeck import Profile, Progress, TrainingEvents, ValueRule, cli
+from jobdeck.ui import charts
+from jobdeck.host import collectors
+from jobdeck.monitor import diagnostics, jobs, logtail
+from jobdeck.ui import modes
+from jobdeck import profile
+from jobdeck.report.events import Event, EventLog, EventReader, events_path
+from jobdeck.monitor.snapshot import JobTracker, Monitor, parse_values
 
 
 @pytest.fixture(autouse=True)
@@ -138,7 +142,7 @@ def test_profile_renames_parses_and_marks_services(tmp_path):
     start(tmp_path, "sync")
     job = snapshot(tmp_path, "board")
     assert job.metrics[0].name == "energy uJ" and job.metrics[0].direction == "min"
-    from jobdeck import fmt
+    from jobdeck.monitor import fmt
 
     assert fmt.compact("resnet8_cifar10 a") == "ResNet-8 a"
     assert snapshot(tmp_path, "sync").service
@@ -270,7 +274,7 @@ def test_plain_mode_lists_jobs(tmp_path):
 def test_inline_view_renders(tmp_path):
     from rich.console import Console
 
-    from jobdeck import inline
+    from jobdeck.ui import inline
 
     progress = start(tmp_path)
     progress.finish_trace("a", {"text": "acc=0.9"})
@@ -296,7 +300,7 @@ def test_cli_plain_watch_and_profile_errors(tmp_path, capsys):
 
 
 def test_render_stays_fast_with_a_long_history(tmp_path):
-    from jobdeck import panels
+    from jobdeck.ui import panels
 
     progress = start(tmp_path, "train")
     observer = TrainingEvents(progress, "run", interval_s=0.0)
@@ -321,7 +325,7 @@ def test_render_stays_fast_with_a_long_history(tmp_path):
 
 def test_dashboard_runs_headless_resizes_and_switches_tabs(tmp_path):
     pytest.importorskip("textual")
-    from jobdeck.app import MonitorApp
+    from jobdeck.ui.app import MonitorApp
 
     progress = start(tmp_path)
     progress.phase("a", "capture", 5.0)

@@ -3,7 +3,7 @@ import sys
 from pathlib import Path
 
 from jobdeck import __version__, profile
-from jobdeck.modes import MODES, watch
+from jobdeck.ui.modes import MODES, watch
 
 
 def main(argv=None) -> int:

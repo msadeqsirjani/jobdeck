@@ -20,10 +20,12 @@ from textual.widgets import (
     TabPane,
 )
 
-from jobdeck import diagnostics, fmt, logtail, panels, profile
-from jobdeck import palette as P
-from jobdeck.collectors import HostCollector
-from jobdeck.snapshot import Monitor
+from jobdeck.monitor import diagnostics, fmt, logtail
+from jobdeck.ui import panels
+from jobdeck import profile
+from jobdeck.ui import palette as P
+from jobdeck.host.collectors import HostCollector
+from jobdeck.monitor.snapshot import Monitor
 
 TABS = ("overview", "metrics", "hardware", "history", "logs", "artifacts")
 NARROW = 110

@@ -5,7 +5,7 @@ import time
 from dataclasses import dataclass
 from pathlib import Path
 
-from jobdeck import fmt
+from jobdeck.monitor import fmt
 
 SHARD = re.compile(r"^(?P<stem>.+)-shard(?P<index>\d+)$")
 REQUIRED = ("started", "plan_s", "done")

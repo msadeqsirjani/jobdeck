@@ -4,8 +4,9 @@ from collections import deque
 from dataclasses import dataclass, field
 from pathlib import Path
 
-from jobdeck import fmt, jobs, profile
-from jobdeck.events import EventReader, events_path
+from jobdeck.monitor import fmt, jobs
+from jobdeck import profile
+from jobdeck.report.events import EventReader, events_path
 
 HISTORY = 4096
 ALPHA = 0.3

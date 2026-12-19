@@ -1,7 +1,7 @@
-from jobdeck.events import Event, EventLog, EventReader
+from jobdeck.report.events import Event, EventLog, EventReader
 from jobdeck.profile import Profile, ValueRule
-from jobdeck.progress import Progress
-from jobdeck.training import TrainingEvents
+from jobdeck.report.progress import Progress
+from jobdeck.report.training import TrainingEvents
 
 __version__ = "0.1.0"
 __all__ = [

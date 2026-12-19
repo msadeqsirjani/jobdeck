@@ -3,8 +3,8 @@ from dataclasses import dataclass
 from typing import Callable
 
 from jobdeck import profile
-from jobdeck.collectors import HostSample
-from jobdeck.snapshot import JobSnapshot
+from jobdeck.host.collectors import HostSample
+from jobdeck.monitor.snapshot import JobSnapshot
 
 STALE_S = 900.0
 RECENT_S = 6 * 3600.0

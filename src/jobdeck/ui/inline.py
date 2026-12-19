@@ -7,9 +7,11 @@ from rich.panel import Panel
 from rich.table import Table
 from rich.text import Text
 
-from jobdeck import charts, diagnostics, fmt, profile
-from jobdeck import palette as P
-from jobdeck.snapshot import JobSnapshot, Monitor
+from jobdeck.ui import charts
+from jobdeck.monitor import diagnostics, fmt
+from jobdeck import profile
+from jobdeck.ui import palette as P
+from jobdeck.monitor.snapshot import JobSnapshot, Monitor
 
 ICON = {"running": "●", "finished": "✓", "stopped": "■"}
 
@@ -77,10 +79,11 @@ def render(monitor: Monitor, now: float | None = None) -> Group:
     work = [job for job in jobs if not job.service]
     running = [job for job in work if job.running]
     shown = running or work[:1]
+    services = sum(j.service and j.running for j in jobs)
     header = Text.assemble(
         (f" ◆ {profile.current().name} ", f"bold {P.BACKGROUND} on {P.BLUE}"),
         (f"  {len(running)} running", P.CYAN if running else P.MUTED),
-        (f" · {sum(j.service and j.running for j in jobs)} services", P.MUTED),
+        (f" · {services} service{'' if services == 1 else 's'}", P.MUTED),
     )
     parts = [header, Text("")]
     if not shown:

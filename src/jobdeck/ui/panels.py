@@ -8,11 +8,13 @@ from rich.table import Table
 from rich.text import Text
 from textual.renderables.digits import Digits
 
-from jobdeck import charts, fmt, profile
-from jobdeck import palette as P
-from jobdeck.collectors import HostSample
-from jobdeck.diagnostics import Finding
-from jobdeck.snapshot import JobSnapshot
+from jobdeck.ui import charts
+from jobdeck.monitor import fmt
+from jobdeck import profile
+from jobdeck.ui import palette as P
+from jobdeck.host.collectors import HostSample
+from jobdeck.monitor.diagnostics import Finding
+from jobdeck.monitor.snapshot import JobSnapshot
 
 STATE_STYLE = P.STATE
 STATE_ICON = {"running": "●", "finished": "✓", "stopped": "■"}
@@ -183,7 +185,8 @@ def header(running: int, services: int, paused: bool, width: int = 200) -> Table
         )
     )
     left.append(" ")
-    left.append_text(Text(f" {services} services ", style=f"{P.DIM} on {P.BOOST}"))
+    noun = "service" if services == 1 else "services"
+    left.append_text(Text(f" {services} {noun} ", style=f"{P.DIM} on {P.BOOST}"))
     if paused:
         left.append(" ")
         left.append_text(pill("⏸ paused", P.YELLOW))

@@ -2,7 +2,7 @@ import math
 
 from rich.text import Text
 
-from jobdeck import palette
+from jobdeck.ui import palette
 
 BASE = 0x2800
 DOTS = ((0x01, 0x08), (0x02, 0x10), (0x04, 0x20), (0x40, 0x80))

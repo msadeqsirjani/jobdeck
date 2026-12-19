@@ -3,7 +3,7 @@ import sys
 import time
 from pathlib import Path
 
-from jobdeck import fmt
+from jobdeck.monitor import fmt
 
 MODES = ("auto", "dashboard", "inline", "plain", "off")
 
@@ -17,8 +17,8 @@ def resolve(mode: str, stream=sys.stdout) -> str:
 
 
 def plain_lines(directory: Path, now: float | None = None) -> list[str]:
-    from jobdeck import diagnostics
-    from jobdeck.snapshot import Monitor
+    from jobdeck.monitor import diagnostics
+    from jobdeck.monitor.snapshot import Monitor
 
     now = now or time.time()
     jobs = Monitor(directory).snapshots(now)
@@ -64,7 +64,7 @@ def watch(
         print("\n".join(plain_lines(directory)))
         return
     if chosen == "inline":
-        from jobdeck.inline import run
+        from jobdeck.ui.inline import run
 
         run(directory, refresh_hz)
         return
@@ -74,10 +74,10 @@ def watch(
             "showing the inline view",
             file=sys.stderr,
         )
-        from jobdeck.inline import run as inline
+        from jobdeck.ui.inline import run as inline
 
         inline(directory, refresh_hz)
         return
-    from jobdeck.app import run
+    from jobdeck.ui.app import run
 
     run(directory, refresh_hz, sample_s)

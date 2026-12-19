@@ -5,7 +5,7 @@ import sys
 import time
 from pathlib import Path
 
-from jobdeck.events import EventLog, events_path
+from jobdeck.report.events import EventLog, events_path
 
 
 def git_commit(directory: Path | None = None) -> str | None:
