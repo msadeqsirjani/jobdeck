@@ -7,3 +7,4 @@ dist/
 .pytest_cache/
 jobdeck-demo/
 logs/
+.DS_Store
