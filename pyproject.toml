@@ -1,0 +1,45 @@
+[build-system]
+requires = ["hatchling>=1.24"]
+build-backend = "hatchling.build"
+
+[project]
+name = "jobdeck"
+version = "0.1.0"
+description = "A terminal dashboard for long-running jobs: training runs, sweeps and hardware sessions."
+readme = "README.md"
+license = "MIT"
+license-files = ["LICENSE"]
+requires-python = ">=3.10"
+authors = [{ name = "msadeqsirjani" }]
+keywords = ["dashboard", "tui", "monitoring", "training", "experiments", "textual"]
+classifiers = [
+  "Development Status :: 3 - Alpha",
+  "Environment :: Console",
+  "Intended Audience :: Science/Research",
+  "Intended Audience :: Developers",
+  "Operating System :: POSIX",
+  "Operating System :: MacOS",
+  "Programming Language :: Python :: 3",
+  "Topic :: Scientific/Engineering :: Artificial Intelligence",
+  "Topic :: System :: Monitoring",
+]
+dependencies = ["rich>=13", "psutil>=5.9"]
+
+[project.optional-dependencies]
+tui = ["textual>=0.80"]
+gpu = ["nvidia-ml-py>=12"]
+all = ["textual>=0.80", "nvidia-ml-py>=12"]
+dev = ["pytest>=8", "pytest-asyncio>=0.23", "textual>=0.80", "black>=24"]
+
+[project.scripts]
+jobdeck = "jobdeck.cli:main"
+
+[project.urls]
+Homepage = "https://github.com/msadeqsirjani/jobdeck"
+Issues = "https://github.com/msadeqsirjani/jobdeck/issues"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/jobdeck"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
