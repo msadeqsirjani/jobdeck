@@ -36,6 +36,14 @@ def resample(values: list[float], count: int) -> list[float]:
     return out
 
 
+def _axis(value: float, span: float) -> str:
+    if span <= 0 or abs(value) >= 1e3 or not math.isfinite(value):
+        return _label(value)
+    places = min(max(0, 1 - math.floor(math.log10(span))), 5)
+    text = f"{value:.{places}f}"
+    return text if len(text) <= 6 else _label(value)
+
+
 def _label(value: float) -> str:
     if value == 0 or math.isnan(value):
         return "0"
@@ -110,11 +118,11 @@ def line_chart(
     text = Text(no_wrap=True)
     for row in range(height):
         if row == 0:
-            label, tick = _label(high), "┤"
+            label, tick = _axis(high, high - low), "┤"
         elif row == height - 1:
-            label, tick = _label(low), "┤"
+            label, tick = _axis(low, high - low), "┤"
         elif row == middle and height >= 5:
-            label, tick = _label((high + low) / 2), "┤"
+            label, tick = _axis((high + low) / 2, high - low), "┤"
         else:
             label, tick = "", "│"
         text.append(f"{label:>6}", style=palette.MUTED)
@@ -150,7 +158,8 @@ def legend(series: list[tuple[str, str, list[float]]]) -> Text:
         last = next((v for v in reversed(values) if math.isfinite(v)), None)
         text.append(label, style=palette.DIM)
         if last is not None:
-            text.append(f" {_label(last)}", style=f"bold {palette.TEXT}")
+            shown = f"{last:.4g}" if abs(last) < 1e4 else _label(last)
+            text.append(f" {shown}", style=f"bold {palette.TEXT}")
     return text
 
 

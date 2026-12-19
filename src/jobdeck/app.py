@@ -5,6 +5,7 @@ from pathlib import Path
 from rich.text import Text
 from textual.app import App, ComposeResult
 from textual.binding import Binding
+from textual.css.query import NoMatches
 from textual.containers import Horizontal, Vertical, VerticalScroll
 from textual.screen import ModalScreen
 from textual.theme import Theme
@@ -26,6 +27,7 @@ from jobdeck.snapshot import Monitor
 
 TABS = ("overview", "metrics", "hardware", "history", "logs", "artifacts")
 NARROW = 110
+MIN_WIDTH, MIN_HEIGHT = 60, 16
 THEME = Theme(
     name="jobdeck-night",
     primary=P.CYAN,
@@ -105,11 +107,15 @@ class Feed:
 
 class MonitorApp(App):
     TITLE = "jobdeck"
+    ENABLE_COMMAND_PALETTE = False
     CSS = """
     Screen { layout: vertical; background: $background; }
     #top { height: 1; background: $panel; padding: 0 1; }
     #alerts { height: auto; max-height: 2; padding: 0 1; display: none; background: $error 12%; }
     #alerts.shown { display: block; }
+    #small { display: none; height: 1fr; content-align: center middle; color: $warning; }
+    #small.shown { display: block; }
+    #body.small { display: none; }
     #body { height: 1fr; padding: 1 1 0 1; }
     #jobs { width: 52; margin: 0 1 0 0; }
     #jobs.hidden { display: none; }
@@ -160,9 +166,9 @@ class MonitorApp(App):
         Binding("4", "tab('history')", "History"),
         Binding("5", "tab('logs')", "Logs"),
         Binding("6", "tab('artifacts')", "Artifacts"),
-        Binding("slash", "search", "Search"),
-        Binding("space", "pause", "Pause"),
-        Binding("r", "refresh", "Refresh"),
+        Binding("slash", "search", "Search", show=False),
+        Binding("space", "pause", "Pause", show=False),
+        Binding("r", "refresh", "Refresh", show=False),
         Binding("s", "smooth", "Smooth", show=False),
         Binding("h", "help", "Help"),
         Binding("q", "quit", "Quit"),
@@ -193,6 +199,9 @@ class MonitorApp(App):
     def compose(self) -> ComposeResult:
         yield Static(id="top")
         yield Static(id="alerts")
+        yield Static(
+            f"Enlarge the window to at least {MIN_WIDTH} × {MIN_HEIGHT}.", id="small"
+        )
         with Horizontal(id="body"):
             with Vertical(id="jobs"):
                 with Vertical(id="job-list"):
@@ -230,7 +239,7 @@ class MonitorApp(App):
                     with VerticalScroll():
                         yield Static(id="artifact-note")
                         yield DataTable(id="artifact-table", cursor_type="row")
-        yield Footer()
+        yield Footer(compact=True)
 
     def on_mount(self) -> None:
         table = self.query_one("#job-table", DataTable)
@@ -252,7 +261,16 @@ class MonitorApp(App):
         self.feed.stop()
 
     def on_resize(self, event) -> None:
-        self.query_one("#jobs").set_class(event.size.width < NARROW, "hidden")
+        try:
+            self.layout_for(event.size.width, event.size.height)
+        except NoMatches:
+            return
+
+    def layout_for(self, width: int, height: int) -> None:
+        self.query_one("#jobs").set_class(width < NARROW, "hidden")
+        small = width < MIN_WIDTH or height < MIN_HEIGHT
+        self.query_one("#small").set_class(small, "shown")
+        self.query_one("#body").set_class(small, "small")
 
     def action_tab(self, tab: str) -> None:
         self.query_one("#tabs", TabbedContent).active = tab
@@ -326,10 +344,16 @@ class MonitorApp(App):
         running = sum(j.running and not j.service for j in jobs)
         services = sum(j.running and j.service for j in jobs)
         self.query_one("#top", Static).update(
-            panels.header(running, services, self.paused)
+            panels.header(running, services, self.paused, self.size.width)
         )
 
     def render_now(self, force: bool = False) -> None:
+        try:
+            self.draw(force)
+        except NoMatches:
+            return
+
+    def draw(self, force: bool = False) -> None:
         jobs, found, generation, error = self.current()
         self.render_top(jobs)
         if self.paused and not force:
@@ -364,7 +388,9 @@ class MonitorApp(App):
                 panels.services(helpers, now) if helpers else ""
             )
         elif tab == "metrics" and job:
-            self.query_one("#metric-table", Static).update(panels.metric_table(job))
+            self.query_one("#metric-table", Static).update(
+                panels.metric_table(job, width)
+            )
             self.query_one("#metric-charts", Static).update(
                 panels.metric_charts(
                     job, width, 6, self.window, space - 4 - len(job.metrics)

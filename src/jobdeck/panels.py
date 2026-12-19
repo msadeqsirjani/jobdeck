@@ -83,6 +83,39 @@ def clock_tile(label: str, value: str, color: str = P.TEXT) -> Panel:
     return tile(label, value, "", color)
 
 
+def _digits_width(value: str, unit: str) -> int:
+    return sum(1 if ch in ": " else 3 for ch in value) + len(unit) + 1
+
+
+def stat_tiles(stats, width: int):
+    inner = (width - 4) // len(stats) - 6
+    if all(_digits_width(v, u) <= inner for _, v, u, _ in stats if v):
+        return Row(
+            [
+                (
+                    clock_tile(label, value, color)
+                    if ":" in value
+                    else tile(label, value, unit, color)
+                )
+                for label, value, unit, color in stats
+            ]
+        )
+    grid = Table.grid(padding=(0, 3), expand=True)
+    for _ in stats:
+        grid.add_column(no_wrap=True, ratio=1)
+    grid.add_row(*[Text(label, style=P.DIM) for label, _, _, _ in stats])
+    grid.add_row(
+        *[
+            Text.assemble(
+                (value or "N/A", f"bold {color}" if value else P.MUTED),
+                (f" {unit}" if value and unit else "", P.DIM),
+            )
+            for _, value, unit, color in stats
+        ]
+    )
+    return card(grid, "Summary")
+
+
 def tile(label: str, value: str, unit: str = "", color: str = P.TEXT) -> Panel:
     if value and set(value) <= DIGITS:
         big = Digits(value, style=f"bold {color}")
@@ -137,10 +170,10 @@ def state_pill(job: JobSnapshot) -> Text:
     )
 
 
-def header(running: int, services: int, paused: bool) -> Table:
+def header(running: int, services: int, paused: bool, width: int = 200) -> Table:
     left = Text(no_wrap=True)
     left.append_text(pill(f"◆ {profile.current().name}", P.BLUE))
-    left.append("  job monitor  ", style=f"bold {P.TEXT}")
+    left.append("  job monitor  " if width >= 96 else " ", style=f"bold {P.TEXT}")
     left.append_text(
         Text(
             f" ● {running} running ",
@@ -155,7 +188,8 @@ def header(running: int, services: int, paused: bool) -> Table:
         left.append(" ")
         left.append_text(pill("⏸ paused", P.YELLOW))
     right = Text(no_wrap=True, justify="right")
-    right.append(time.strftime("%a %d %b  "), style=P.MUTED)
+    if width >= 96:
+        right.append(time.strftime("%a %d %b  "), style=P.MUTED)
     right.append(time.strftime("%H:%M:%S"), style=f"bold {P.TEXT}")
     grid = Table.grid(expand=True)
     grid.add_column(ratio=1, no_wrap=True, overflow="ellipsis")
@@ -210,20 +244,16 @@ def overview(job: JobSnapshot, now: float, width: int) -> Group:
     done = len(job.steps)
     planned = len(job.data.get("plan_s", {}))
     percent = f"{job.fraction * 100:.0f}" if job.fraction is not None else ""
-    tiles = Row(
-        [
-            tile("Progress", percent, "%" if percent else "", color),
-            tile("Steps", str(done), f"of {planned}" if planned else "", P.TEXT),
-            clock_tile("Elapsed", fmt.clock(job.elapsed), P.TEXT),
-            clock_tile(
-                "Time left", fmt.clock(job.eta_s) if job.running else "", P.CYAN
-            ),
-        ],
-        stacked=width < 72,
+    stats = (
+        ("Progress", percent, "%" if percent else "", color),
+        ("Steps", str(done), f"of {planned}" if planned else "", P.TEXT),
+        ("Elapsed", fmt.clock(job.elapsed), "", P.TEXT),
+        ("Time left", fmt.clock(job.eta_s) if job.running else "", "", P.CYAN),
     )
-    grid = Table.grid(padding=(0, 2))
-    grid.add_column(style=P.MUTED, no_wrap=True)
-    grid.add_column(no_wrap=True, overflow="ellipsis", style=P.TEXT)
+    tiles = stat_tiles(stats, width)
+    grid = Table.grid(padding=(0, 2), expand=True)
+    grid.add_column(style=P.MUTED, no_wrap=True, min_width=9)
+    grid.add_column(no_wrap=True, overflow="ellipsis", style=P.TEXT, ratio=1)
     run_id = f"{time.strftime('%Y%m%dT%H%M%S', time.localtime(job.started))}"
     if info.get("pid"):
         run_id += f"-{info['pid']}"
@@ -352,19 +382,32 @@ def findings(found: list[Finding]) -> Text:
     return text
 
 
-def metric_table(job: JobSnapshot) -> Panel:
+COLUMNS = (
+    ("Metric", "left", 0),
+    ("Current", "right", 0),
+    ("Δ previous", "right", 0),
+    ("Best", "right", 0),
+    ("Best at", "right", 1),
+    ("Mean", "right", 1),
+    ("Goal", "left", 1),
+    ("Trend", "left", 0),
+)
+
+
+def metric_table(job: JobSnapshot, width: int = 200) -> Panel:
+    wide = width >= WIDE
+    keep = [wide or not optional for _, _, optional in COLUMNS]
     table = Table(box=None, padding=(0, 2), expand=True, header_style=f"bold {P.MUTED}")
-    for column, justify in (
-        ("Metric", "left"),
-        ("Current", "right"),
-        ("Δ previous", "right"),
-        ("Best", "right"),
-        ("Best at", "right"),
-        ("Mean", "right"),
-        ("Goal", "left"),
-        ("Trend", "left"),
-    ):
-        table.add_column(column, justify=justify, no_wrap=True)
+    for (column, justify, _), shown in zip(COLUMNS, keep):
+        if shown:
+            table.add_column(
+                column,
+                justify=justify,
+                no_wrap=True,
+                overflow="ellipsis",
+                ratio=1 if column == "Metric" else None,
+                min_width=len(column) if column != "Metric" else 8,
+            )
     for metric in job.metrics:
         current, previous = metric.current, metric.previous
         delta = NA
@@ -377,7 +420,7 @@ def metric_table(job: JobSnapshot) -> Panel:
             delta = Text(signed(change), style=style if change else P.MUTED)
         best = metric.best
         values = [v for _, v in metric.history]
-        table.add_row(
+        cells = (
             Text(metric.label, style=f"bold {P.TEXT}"),
             Text(number(current), style=f"bold {P.TEXT}"),
             delta,
@@ -389,11 +432,12 @@ def metric_table(job: JobSnapshot) -> Panel:
                 style=P.DIM,
             ),
             (
-                Text(fmt.sparkline(values[-24:]).plain, style=P.CYAN)
+                Text(fmt.sparkline(values[-(24 if wide else 10) :]).plain, style=P.CYAN)
                 if len(values) > 1
                 else NA
             ),
         )
+        table.add_row(*[cell for cell, shown in zip(cells, keep) if shown])
     if not job.metrics:
         table.add_row(Text("No metric is recorded for this job yet.", style=P.MUTED))
     return card(table, "Metrics")
@@ -576,8 +620,13 @@ def hardware(
     processes = Table(
         box=None, padding=(0, 2), header_style=f"bold {P.MUTED}", expand=True
     )
-    for column in ("PID", "Process", "CPU %", "Memory", "Threads"):
-        processes.add_column(column, no_wrap=True, overflow="ellipsis")
+    processes.add_column("PID", no_wrap=True, min_width=6)
+    processes.add_column(
+        "Process", no_wrap=True, overflow="ellipsis", ratio=1, min_width=8
+    )
+    processes.add_column("CPU %", no_wrap=True, justify="right", min_width=5)
+    processes.add_column("Memory", no_wrap=True, justify="right", min_width=8)
+    processes.add_column("Threads", no_wrap=True, justify="right", min_width=7)
     for sample in host.processes.values():
         processes.add_row(
             Text(str(sample.pid), style=P.DIM),
