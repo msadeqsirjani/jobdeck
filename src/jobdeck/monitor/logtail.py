@@ -7,14 +7,18 @@ from pathlib import Path
 LEVELS = ("DEBUG", "INFO", "WARNING", "ERROR", "CRITICAL")
 RULES = (
     (re.compile(r"critical|fatal", re.I), "CRITICAL"),
+    (re.compile(r"\b[A-Z]\w*(Error|Exception)\b"), "ERROR"),
     (
-        re.compile(r"traceback|error|exception|^failed|\bfailed\b|out of memory", re.I),
+        re.compile(
+            r"^\s*(error|err)\b|\berror:|traceback|^failed|\bfailed\b|out of memory",
+            re.I,
+        ),
         "ERROR",
     ),
     (re.compile(r"warn|retry|refused|blocked", re.I), "WARNING"),
     (re.compile(r"^(skip|progress) "), "DEBUG"),
 )
-CONTINUATION = re.compile(r"^(\s+\S|\w+Error\b|\w+Exception\b)")
+CONTINUATION = re.compile(r'^(\s+File "|\s{4,}\S|\s*\^+\s*$|\w+Error\b|\w+Exception\b)')
 
 
 @dataclass(frozen=True)

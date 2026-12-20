@@ -246,6 +246,20 @@ def test_log_tail_classifies_and_filters(tmp_path):
     ]
 
 
+def test_log_tail_does_not_flag_a_metric_named_error(tmp_path):
+    path = tmp_path / "x.log"
+    path.write_text(
+        "net: train 30, held-out error {}\n"
+        "  window   overshoot max -0.1%\n"
+        "ERROR disk full\n"
+        "RuntimeError: boom\n"
+        "loss 0.3, error rate 0.02\n"
+        "pull failed: fatal: timeout\n"
+    )
+    levels = [line.level for line in logtail.LogTail(path).read()]
+    assert levels == ["INFO", "INFO", "ERROR", "ERROR", "INFO", "CRITICAL"]
+
+
 def test_charts_handle_short_empty_and_constant_series():
     assert "no data" in charts.line_chart([("x", "red", [])], 30, 4).plain
     text = charts.line_chart([("x", "red", [1.0, 1.0, math.nan, 1.0])], 30, 4)
