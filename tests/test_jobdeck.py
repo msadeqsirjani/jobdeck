@@ -79,7 +79,7 @@ def test_progress_writes_state_pid_and_events(tmp_path):
     progress.close()
     state = json.loads((tmp_path / "sweep.json").read_text())
     assert state["finished"] and state["device"] == "gpu0"
-    assert (tmp_path / "sweep.pid").read_text().strip() == str(os.getpid())
+    assert state["pid"] == os.getpid() and state["host"]
     kinds = [e.kind for e in EventReader(events_path(tmp_path / "sweep.json")).read()]
     assert kinds == ["run_started", "phase", "step_done", "alert", "run_ended"]
 
@@ -101,17 +101,41 @@ def test_discovery_finds_jobs_and_skips_other_json(tmp_path):
     assert jobs.Discovery(tmp_path / "missing").jobs() == []
 
 
-def test_shards_merge_into_one_job(tmp_path):
-    for k in range(2):
+def test_parts_of_one_job_merge_whatever_their_file_names(tmp_path):
+    for k, name in enumerate(("first-card", "worker_b")):
         progress = Progress(
-            tmp_path / f"train-shard{k}.json", {f"run{k}": 5.0}, "Sharded"
+            tmp_path / f"{name}.json",
+            {f"run{k}": 5.0},
+            "Parts",
+            job="train",
+            run="r1",
+            label=f"gpu {k}",
         )
-        (tmp_path / f"train-gpu{k}.pid").write_text(str(os.getpid()))
         progress.finish_trace(f"run{k}", {"text": "loss=0.1"})
     found = jobs.Discovery(tmp_path).jobs()
-    assert [(job.stem, job.shards) for job in found] == [("train", (0, 1))]
+    assert [(job.stem, len(job.parts)) for job in found] == [("train", 2)]
     job = snapshot(tmp_path, "train")
     assert job.running and len(job.steps) == 2
+
+
+def test_an_old_state_does_not_hide_the_running_job(tmp_path):
+    old = Progress(tmp_path / "train.json", {"old": 5.0}, "Old", job="train")
+    old.close()
+    state = json.loads(old.path.read_text())
+    state["started"] -= 86400
+    old.path.write_text(json.dumps(state))
+    Progress(tmp_path / "train-part0.json", {"new": 5.0}, "New", job="train")
+    (job,) = jobs.Discovery(tmp_path).jobs()
+    assert [part.state.name for part in job.parts] == ["train-part0.json"]
+    assert snapshot(tmp_path, "train").running
+
+
+def test_a_launcher_sets_the_identity_through_the_environment(tmp_path, monkeypatch):
+    monkeypatch.setenv("JOBDECK_JOB", "sweep")
+    monkeypatch.setenv("JOBDECK_LOG", str(tmp_path / "out.txt"))
+    Progress(tmp_path / "anything.json", {"a": 1.0}, "Env")
+    (job,) = jobs.Discovery(tmp_path).jobs()
+    assert job.stem == "sweep" and job.log == tmp_path / "out.txt"
 
 
 def test_snapshot_reads_key_value_metrics(tmp_path):

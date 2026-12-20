@@ -1,11 +1,23 @@
 import json
 import os
+import socket
 import subprocess
 import sys
 import time
 from pathlib import Path
 
 from jobdeck.report.events import EventLog, events_path
+
+IDENTITY = ("job", "run", "log", "label")
+
+
+def identity(**given: str | None) -> dict:
+    found = {}
+    for key in IDENTITY:
+        value = given.get(key) or os.environ.get(f"JOBDECK_{key.upper()}")
+        if value:
+            found[key] = str(value)
+    return found
 
 
 def git_commit(directory: Path | None = None) -> str | None:
@@ -31,9 +43,16 @@ class Progress:
         device: str | None = None,
         service: bool = False,
         commit: str | None = None,
+        job: str | None = None,
+        run: str | None = None,
+        log: str | None = None,
+        label: str | None = None,
     ):
         self.path = Path(path)
         self.data = {
+            "pid": os.getpid(),
+            "host": socket.gethostname(),
+            **identity(job=job, run=run, log=log, label=label),
             "device": device,
             "title": title,
             "layout": layout,
@@ -65,7 +84,6 @@ class Progress:
     ) -> "Progress":
         directory = Path(directory)
         directory.mkdir(parents=True, exist_ok=True)
-        (directory / f"{name}.pid").write_text(f"{os.getpid()}\n")
         return cls(directory / f"{name}.json", plan_s, title, **kwargs)
 
     def phase(self, trace: str, name: str, seconds: float | None = None) -> None:

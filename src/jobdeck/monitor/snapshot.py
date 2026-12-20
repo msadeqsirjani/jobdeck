@@ -127,8 +127,8 @@ class JobTracker:
         self.batch, self.ratio = None, None
 
     def _consume(self) -> None:
-        for state, _ in self.job.files():
-            path = events_path(state)
+        for part in self.job.parts:
+            path = events_path(part.state)
             reader = self.readers.setdefault(path, EventReader(path))
             for event in reader.read():
                 self._apply(event)
@@ -187,11 +187,7 @@ class JobTracker:
         data, running = loaded
         self._consume()
         chosen = profile.current()
-        pids = [
-            pid
-            for _, path in self.job.files()
-            if jobs.alive(path) and (pid := jobs.pid_of(path)) is not None
-        ]
+        pids = [part.pid for part in self.job.parts if jobs.alive(part)]
         planned = data.get("plan_s", {})
         steps = []
         for name in list(planned) + [
@@ -223,7 +219,6 @@ class JobTracker:
         )
         ended = data.get("ended")
         started = data.get("started", now)
-        first = self.job.shards[0] if self.job.shards else None
         return JobSnapshot(
             key=chosen.key(self.job.stem),
             title=data.get("title", self.job.stem),
@@ -247,7 +242,7 @@ class JobTracker:
             batch=self.batch,
             artifacts=list(self.artifacts),
             metrics=self._metrics(steps),
-            log=self.job.log(first),
+            log=self.job.log,
             updated=jobs.updated(self.job),
             phase_events=dict(self.phase_start),
         )

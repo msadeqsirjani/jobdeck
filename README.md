@@ -22,7 +22,7 @@ or slows a job, and closing the dashboard leaves every job running.
 ## Features
 
 - **Every job at a glance.** Progress, steps, elapsed time and a smoothed estimate
-  of the time left, for every job in a folder, shards included.
+  of the time left, for every job in a folder, jobs of several processes included.
 - **Metrics without setup.** Each numeric field of an epoch, and each `name=value`
   pair in a step result, becomes a metric with its best value, trend and chart.
 - **Host telemetry.** CPU per core, memory, disk, I/O, the job processes and NVIDIA
@@ -91,9 +91,10 @@ Then watch the folder from any terminal, also over SSH or in tmux:
 jobdeck watch logs
 ```
 
-`Progress.in_directory` writes `logs/train.json`, `logs/train.events.jsonl` and
-`logs/train.pid`. If your job runs under a launcher that redirects its output to
-`logs/train.log`, the Logs tab shows that file.
+`Progress.in_directory` writes `logs/train.json` and `logs/train.events.jsonl`.
+The state file records the process ID and the host, so jobdeck tells running from
+stopped with no extra file. If your job runs under a launcher that redirects its
+output to `logs/train.log`, the Logs tab shows that file.
 
 ## Console modes
 
@@ -144,13 +145,27 @@ JSON file there that has the keys `started`, `plan_s` and `done`.
 
 | File | Written by | Content |
 |---|---|---|
-| `<name>.json` | `Progress` | Title, plan, finished steps, current step and phase |
+| `<name>.json` | `Progress` | Title, plan, finished steps, current step and phase, process ID and host |
 | `<name>.events.jsonl` | `Progress` | One JSON event per line |
-| `<name>.pid` | `Progress.in_directory` or your launcher | The process ID; jobdeck uses it to tell running from stopped |
-| `<name>.log` | your launcher | The output of the job |
+| `<name>.log` | your launcher | The output of the job (optional) |
 
-A job that runs as several processes writes `<name>-shard<k>.json` and
-`<name>-shard<k>.pid`. jobdeck shows the shards as one job.
+jobdeck needs no naming pattern. Each state file can describe itself with these
+optional keys:
+
+| Key | Default | Meaning |
+|---|---|---|
+| `pid`, `host` | written by `Progress` | The process; jobdeck checks it only on the same host |
+| `job` | the file name | States with the same `job` show as one job, for example one process per GPU |
+| `run` | none | States of one launch; jobdeck shows the latest run of each job |
+| `log` | `<name>.log` | The log file, absolute or relative to the folder |
+| `label` | `part <k>` | The name of this part in the job, for example `gpu 0` |
+
+Pass them to `Progress(...)`, or let a launcher set them for every child process
+through the environment variables `JOBDECK_JOB`, `JOBDECK_RUN`, `JOBDECK_LOG` and
+`JOBDECK_LABEL`; the job code does not change. Without `run`, jobdeck shows the
+states that run now and those that started with them, so an old state file of the
+same job does not hide a new run. A state without `pid` falls back to a
+`<name>.pid` file next to it.
 
 Event kinds: `run_started`, `phase`, `step_done`, `alert`, `epoch`, `batch`,
 `artifact` and `run_ended`. The state file is replaced atomically on each write,

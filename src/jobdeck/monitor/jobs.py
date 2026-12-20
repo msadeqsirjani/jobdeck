@@ -1,119 +1,149 @@
 import json
 import os
-import re
+import socket
 import time
 from dataclasses import dataclass
 from pathlib import Path
 
 from jobdeck.monitor import fmt
 
-SHARD = re.compile(r"^(?P<stem>.+)-shard(?P<index>\d+)$")
 REQUIRED = ("started", "plan_s", "done")
+RUN_GAP_S = 300.0
+HOST = socket.gethostname()
+
+
+@dataclass(frozen=True)
+class Part:
+    state: Path
+    pid: int | None = None
+    log: Path | None = None
+    label: str | None = None
+    run: str | None = None
+    started: float = 0.0
+    finished: bool = False
 
 
 @dataclass(frozen=True)
 class JobFiles:
     directory: Path
     stem: str
-    shards: tuple[int, ...] = ()
+    parts: tuple[Part, ...] = ()
 
-    def state(self, shard: int | None = None) -> Path:
-        name = self.stem if shard is None else f"{self.stem}-shard{shard}"
-        return self.directory / f"{name}.json"
-
-    def pid(self, shard: int | None = None) -> Path:
-        if shard is None:
-            return self.directory / f"{self.stem}.pid"
-        for name in (f"{self.stem}-shard{shard}", f"{self.stem}-gpu{shard}"):
-            path = self.directory / f"{name}.pid"
-            if path.exists():
-                return path
-        return self.directory / f"{self.stem}-shard{shard}.pid"
-
-    def log(self, shard: int | None = None) -> Path:
-        return self.pid(shard).with_suffix(".log")
-
-    def files(self) -> list[tuple[Path, Path]]:
-        if self.shards:
-            return [(self.state(k), self.pid(k)) for k in self.shards]
-        return [(self.state(), self.pid())]
+    @property
+    def log(self) -> Path | None:
+        return next((part.log for part in self.parts if part.log), None)
 
 
-def alive(pid_file: Path) -> bool:
+def _pid(path: Path, data: dict) -> int | None:
+    if data.get("pid") is not None:
+        if data.get("host", HOST) != HOST:
+            return None
+        return int(data["pid"])
     try:
-        os.kill(int(pid_file.read_text().strip()), 0)
+        return int(path.with_suffix(".pid").read_text().strip())
+    except (OSError, ValueError):
+        return None
+
+
+def _log(path: Path, data: dict) -> Path:
+    if data.get("log"):
+        log = Path(data["log"])
+        return log if log.is_absolute() else path.parent / log
+    return path.with_suffix(".log")
+
+
+def part_of(path: Path, data: dict) -> Part:
+    return Part(
+        state=path,
+        pid=_pid(path, data),
+        log=_log(path, data),
+        label=data.get("label"),
+        run=data.get("run"),
+        started=float(data.get("started", 0.0)),
+        finished=bool(data.get("finished")),
+    )
+
+
+def alive(part: Part) -> bool:
+    if part.pid is None or part.finished:
+        return False
+    try:
+        os.kill(part.pid, 0)
     except (OSError, ValueError):
         return False
     return True
 
 
-def pid_of(pid_file: Path) -> int | None:
-    try:
-        return int(pid_file.read_text().strip())
-    except (OSError, ValueError):
-        return None
+def current(parts: list[Part]) -> tuple[Part, ...]:
+    latest = max(parts, key=lambda part: part.started)
+    if latest.run is not None:
+        return tuple(part for part in parts if part.run == latest.run)
+    live = [part for part in parts if alive(part)]
+    since = min(part.started for part in live) if live else latest.started
+    return tuple(
+        part for part in parts if part in live or part.started >= since - RUN_GAP_S
+    )
 
 
-def _is_state(path: Path) -> bool:
+def _read(path: Path) -> dict | None:
     try:
         data = json.loads(path.read_text())
     except (OSError, json.JSONDecodeError, UnicodeDecodeError):
-        return False
-    return isinstance(data, dict) and all(key in data for key in REQUIRED)
+        return None
+    if isinstance(data, dict) and all(key in data for key in REQUIRED):
+        return data
+    return None
 
 
 class Discovery:
     def __init__(self, directory: Path):
         self.directory = Path(directory)
-        self._valid: dict[Path, tuple[float, bool]] = {}
+        self._states: dict[Path, tuple[float, dict | None]] = {}
 
-    def _valid_state(self, path: Path) -> bool:
+    def _state(self, path: Path) -> dict | None:
         try:
             stamp = path.stat().st_mtime
         except OSError:
-            return False
-        cached = self._valid.get(path)
+            return None
+        cached = self._states.get(path)
         if cached and cached[0] == stamp:
             return cached[1]
-        valid = _is_state(path)
-        self._valid[path] = (stamp, valid)
-        return valid
+        data = _read(path)
+        self._states[path] = (stamp, data)
+        return data
 
     def jobs(self) -> list[JobFiles]:
         if not self.directory.is_dir():
             return []
-        singles, shards = [], {}
+        groups: dict[str, list[Part]] = {}
         for path in sorted(self.directory.glob("*.json")):
-            if not self._valid_state(path):
+            data = self._state(path)
+            if data is None:
                 continue
-            match = SHARD.match(path.stem)
-            if match:
-                shards.setdefault(match["stem"], []).append(int(match["index"]))
-            else:
-                singles.append(path.stem)
-        found = [JobFiles(self.directory, stem) for stem in singles]
-        found += [
-            JobFiles(self.directory, stem, tuple(sorted(indexes)))
-            for stem, indexes in shards.items()
-            if stem not in singles
+            key = str(data.get("job") or path.stem)
+            groups.setdefault(key, []).append(part_of(path, data))
+        return [
+            JobFiles(self.directory, key, current(parts))
+            for key, parts in groups.items()
         ]
-        return found
 
 
 def load(job: JobFiles) -> tuple[dict, bool] | None:
-    pairs = [(state, pid) for state, pid in job.files() if state.exists()]
-    if not pairs:
+    states, flags, labels = [], [], []
+    for index, part in enumerate(job.parts):
+        data = _read(part.state)
+        if data is None:
+            continue
+        states.append(data)
+        flags.append(alive(part) and not data.get("finished"))
+        labels.append(part.label or f"part {index}")
+    if not states:
         return None
-    try:
-        states = [json.loads(state.read_text()) for state, _ in pairs]
-    except (OSError, json.JSONDecodeError):
-        return None
-    flags = [alive(pid) for _, pid in pairs]
     if len(states) == 1:
         return states[0], flags[0]
-    return fmt.merge(states, flags, time.time()), any(flags)
+    return fmt.merge(states, flags, time.time(), labels), any(flags)
 
 
 def updated(job: JobFiles) -> float:
-    stamps = [state.stat().st_mtime for state, _ in job.files() if state.exists()]
+    stamps = [part.state.stat().st_mtime for part in job.parts if part.state.exists()]
     return max(stamps) if stamps else 0.0

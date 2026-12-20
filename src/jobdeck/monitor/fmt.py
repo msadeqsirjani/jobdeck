@@ -81,7 +81,9 @@ def sparkline(values: list[float]) -> Text:
     return Text(marks, style="bold cyan")
 
 
-def merge(states: list[dict], alive: list[bool], now: float) -> dict:
+def merge(
+    states: list[dict], alive: list[bool], now: float, labels: list[str] | None = None
+) -> dict:
     merged = {
         "title": states[0].get("title", "Job"),
         "layout": states[0].get("layout", "steps"),
@@ -103,7 +105,11 @@ def merge(states: list[dict], alive: list[bool], now: float) -> dict:
         for entry in active(state, running):
             planned = state["plan_s"].get(entry["trace"])
             merged["active"].append(
-                entry | {"label": f"shard {index}", "planned": planned}
+                entry
+                | {
+                    "label": labels[index] if labels else f"part {index}",
+                    "planned": planned,
+                }
             )
         if running:
             merged["left_s"] = max(merged["left_s"], remaining_s(state, now))
