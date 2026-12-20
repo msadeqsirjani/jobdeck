@@ -3,7 +3,7 @@ requires = ["hatchling>=1.24"]
 build-backend = "hatchling.build"
 
 [project]
-name = "jobdeck"
+name = "jobdeck-dashboard"
 version = "0.1.0"
 description = "A terminal dashboard for long-running jobs: training runs, sweeps and hardware sessions."
 readme = "README.md"

@@ -11,7 +11,7 @@ Training runs, parameter sweeps, benchmark sessions and hardware experiments, al
 [![built with Textual](https://img.shields.io/badge/built%20with-Textual-7aa2f7)](https://github.com/Textualize/textual)
 [![platform](https://img.shields.io/badge/platform-Linux%20%7C%20macOS-bb9af7)](#limits)
 
-<img src="docs/demo.gif" alt="jobdeck watching a training job, a latency sweep and a sync service" width="900">
+<img src="https://raw.githubusercontent.com/msadeqsirjani/jobdeck/main/docs/demo.gif" alt="jobdeck watching a training job, a latency sweep and a sync service" width="900">
 
 </div>
 
@@ -37,10 +37,14 @@ or slows a job, and closing the dashboard leaves every job running.
 ## Install
 
 ```bash
-pip install "jobdeck[tui]"        # dashboard (Textual)
-pip install "jobdeck[all]"        # dashboard and NVIDIA GPU telemetry
-pip install jobdeck               # writer, plain and inline views only
+pip install "jobdeck-dashboard[tui]"   # dashboard (Textual)
+pip install "jobdeck-dashboard[all]"   # dashboard and NVIDIA GPU telemetry
+pip install jobdeck-dashboard          # writer, plain and inline views only
 ```
+
+The package on PyPI is `jobdeck-dashboard`; the import name and the command stay `jobdeck`.
+The PyPI package `jobdeck` is a different project: do not install it with this one, because
+both use the import name `jobdeck`.
 
 From a clone:
 
@@ -239,7 +243,7 @@ src/jobdeck/
 `import jobdeck` loads only the `report` part, so a training script does not load
 Rich, psutil or Textual.
 
-<p align="center"><img src="docs/dashboard.png" alt="The metrics tab of jobdeck" width="800"></p>
+<p align="center"><img src="https://raw.githubusercontent.com/msadeqsirjani/jobdeck/main/docs/dashboard.png" alt="The metrics tab of jobdeck" width="800"></p>
 
 ## Development
 
